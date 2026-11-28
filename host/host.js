@@ -233,10 +233,13 @@ void main(){
     float H=uPos.y*-1.0+2600.0; // cloud deck above the aircraft
     if(up>0.01){
       float t=(H+uPos.y)/up; vec2 w=(uPos.xz+ray.xz*t)*0.00045;
-      float c=smoothstep(0.50,0.78,fbm(w)+0.25*fbm(w*3.1));
-      float fade=1.0-smoothstep(0.02,0.16,1.0-up)*0.0; fade=smoothstep(0.01,0.14,up);
-      vec3 cc=mix(vec3(0.78,0.74,0.72),vec3(1.0,0.93,0.82),pow(sunAmt,3.0));
-      col=mix(col,cc,c*0.65*fade);
+      float dens=fbm(w)+0.25*fbm(w*3.1); float c=smoothstep(0.50,0.78,dens);
+      vec2 sdir=normalize(normalize(uSun).xz+vec2(1e-4)); float dd=dens-(fbm(w+sdir*0.012)+0.25*fbm((w+sdir*0.012)*3.1)); // thicker toward the sun = shadowed side
+      float fade=smoothstep(0.01,0.14,up);
+      float lit=clamp(0.62+dd*6.0,0.25,1.15);
+      vec3 cc=mix(vec3(0.62,0.60,0.62),vec3(1.0,0.93,0.82),lit)*mix(0.9,1.1,pow(sunAmt,3.0));
+      cc=mix(cc,vec3(1.0,0.96,0.88),smoothstep(0.78,0.95,dens)*0.25);
+      col=mix(col,cc,c*0.72*fade);
     }
   } else {
     float t=uPos.y/ray.y*-1.0; // distance to the ground plane (world y = 0)
@@ -245,6 +248,17 @@ void main(){
     float n=fbm(w.xz*0.0012)*0.6+fbm(w.xz*0.012)*0.4;
     float cs=smoothstep(0.50,0.78,fbm((w.xz+vec2(-700.0,900.0)*(uPos.y*-1.0)*0.0004)*0.00045)+0.25*fbm(w.xz*0.00045*3.1));
     vec3 g=uGround*(0.78+0.5*n)*(1.0-0.22*cs)*mix(vec3(1.0),vec3(1.06,1.0,0.9),fbm(w.xz*0.0003));
+    float lodf=smoothstep(60.0,900.0,t);
+    float vegp=smoothstep(0.58,0.40,fbm(w.xz*0.00035+4.0));                       // living patches
+    float rkp=smoothstep(0.55,0.76,fbm(w.xz*0.0009+9.0));                          // rocky patches
+    g=mix(g,g*vec3(0.88,1.06,0.82),vegp*0.45);
+    g=mix(g,vec3(dot(g,vec3(0.333)))*vec3(0.95,0.93,0.9)*0.9,rkp*0.4);
+    float e2=1.5; vec2 m2=w.xz;
+    float hx=fbm((m2+vec2(e2,0.0))*0.03)-fbm((m2-vec2(e2,0.0))*0.03), hz=fbm((m2+vec2(0.0,e2))*0.03)-fbm((m2-vec2(0.0,e2))*0.03);
+    vec3 Nr=normalize(vec3(hx*5.0,-1.0,hz*5.0)); vec3 Sg=normalize(uSun);
+    float dl=max(dot(Nr,Sg),0.0)/max(-Sg.y,0.15);
+    g*=mix(0.84+0.26*clamp(dl,0.0,1.5),1.0,lodf);
+    g*=mix(0.93+0.14*vn(w.xz*0.35),1.0,lodf);                                       // grain only near the camera
     float f=0.5*(1.0-exp(-pow(t/uFar,1.3)*3.0));
     f=mix(f,1.0,smoothstep(1.0,3.0,t/uFar));
     col=mix(g,uHaze,clamp(f,0.0,1.0));
